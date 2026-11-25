@@ -3,7 +3,7 @@ set -ex
 set -o pipefail
 
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-# SPDX-License-Identifier: BSD-3-Clause-Clear
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Convert a source tree from a git repository into a Debian source package.
 

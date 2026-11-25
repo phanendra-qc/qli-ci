@@ -1,5 +1,5 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-# SPDX-License-Identifier: BSD-3-Clause-Clear
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Debusine CI for trusted callers (debusine-daily.yml, debusine-release.yml):
 # generate the source package from a packaging branch, build it in Debusine,

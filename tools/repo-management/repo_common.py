@@ -7,7 +7,7 @@ This module is imported by those tools; it is not meant to be run directly.
 """
 
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-# SPDX-License-Identifier: BSD-3-Clause-Clear
+# SPDX-License-Identifier: BSD-3-Clause
 
 # This module's behaviour must match what SPECIFICATION.md describes. Before
 # changing what the shared helpers do to or check about a repository, update
