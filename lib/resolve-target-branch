@@ -3,7 +3,7 @@ set -e
 set -o pipefail
 
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-# SPDX-License-Identifier: BSD-3-Clause-Clear
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Map a Debusine packaging branch to its suite, Debusine workspace, version
 # identifier and GitHub environment, and pick the packaging ref to check out.

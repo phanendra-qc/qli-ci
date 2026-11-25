@@ -2,7 +2,7 @@
 set -ex
 
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-# SPDX-License-Identifier: BSD-3-Clause-Clear
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Import the commit and tag saved previously by lib/prepare-release. Add a
 # further commit to "open" development of the next release by adding a new
