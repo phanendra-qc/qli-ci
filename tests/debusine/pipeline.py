@@ -12,9 +12,11 @@ factored out of the fixtures so that both the full build/publish matrix
 fixtures (``signing_fixtures``) can reuse the exact same steps.
 """
 
+import os
 import pathlib
 import tempfile
 import time
+import uuid
 
 from debusine.artifacts.models import CollectionCategory
 from debusine.client.client_utils import prepare_dsc_for_upload
@@ -58,12 +60,19 @@ def run_build(creds, vendor, suite, component, logger) -> dict:
     client = make_client(host, token, scope, logger)
 
     abbrev = _COMPONENT_ABBREV[component]
+    # One uniqueness token per invocation, shared by the workspace name and the
+    # package name so concurrent builds never collide. rand guarantees uniqueness
+    # even for same-second, same-worker builds; ts and worker are included only
+    # for human correlation (and to identify debris left behind by load runs).
     ts = int(time.time())
-    child_suffix = f"infra-test-{vendor}-{suite}-{abbrev}-{ts}"
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    rand = uuid.uuid4().hex[:6]
+    uniq = f"{ts}-{worker}-{rand}"
+    child_suffix = f"infra-test-{vendor}-{suite}-{abbrev}-{uniq}"
     workspace = f"{parent_workspace}-{child_suffix}"
 
     build_dir = pathlib.Path(tempfile.mkdtemp(prefix="debusine-infra-test-"))
-    srcpkg = create_minimal_source_package(build_dir, component)
+    srcpkg = create_minimal_source_package(build_dir, component, name_suffix=uniq)
 
     # 1. Create child workspace
     logger.info("Creating child workspace %s", workspace)

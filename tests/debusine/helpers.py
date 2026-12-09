@@ -57,15 +57,24 @@ def poll_work_request(client: Debusine, work_request_id: int, logger: logging.Lo
 
 
 def create_minimal_source_package(
-    build_dir: pathlib.Path, component: str
+    build_dir: pathlib.Path, component: str, name_suffix: str | None = None
 ) -> SourcePackageInfo:
     """
     Build a minimal 3.0 (native) Debian source package in build_dir.
+
+    If name_suffix is given it is appended to the package name, yielding a unique
+    name per build. This is what keeps concurrent publishes from colliding: each
+    build releases a distinct package name into its own (suite, name) slot, so the
+    archive's strictly-increasing-version rule is satisfied with no contention.
+    Hyphens are legal in a package name (unlike a native-package version), so the
+    suffix may carry dashes.
 
     Returns a SourcePackageInfo with the path to the .dsc, the package name,
     and the version.
     """
     pkg_name = "debusine-infra-test"
+    if name_suffix:
+        pkg_name = f"{pkg_name}-{name_suffix}"
     ts = int(time.time())
     version = f"1.0+test{ts}"
 
