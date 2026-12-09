@@ -17,6 +17,30 @@ pytest_plugins = ["build_fixtures", "publish_fixtures", "signing_fixtures"]
 
 
 # ---------------------------------------------------------------------------
+# Build/publish fixture scope — serial sharing vs. one build per test
+# ---------------------------------------------------------------------------
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--build-scope",
+        action="store",
+        default="session",
+        choices=("session", "function"),
+        help=(
+            "Scope of build_result/publish_result. 'session' (default) builds "
+            "once per case and shares it across that case's tests; 'function' "
+            "gives every test its own build — the one-build-per-test load mode."
+        ),
+    )
+
+
+def build_scope(fixture_name, config):
+    """Resolve build_result/publish_result scope from --build-scope."""
+    return config.getoption("--build-scope")
+
+
+# ---------------------------------------------------------------------------
 # Credential enforcement — fail at collection time, not per-test
 # ---------------------------------------------------------------------------
 

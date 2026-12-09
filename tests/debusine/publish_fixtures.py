@@ -11,10 +11,11 @@ import logging
 
 import pytest
 
+from conftest import build_scope
 from pipeline import run_publish
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope=build_scope)
 def publish_result(creds, release_token, build_result, target_workspace):
     """
     Run the package-publish workflow for one (suite, component, target_workspace).

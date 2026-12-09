@@ -10,10 +10,11 @@ import logging
 
 import pytest
 
+from conftest import build_scope
 from pipeline import run_build
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope=build_scope)
 def build_result(creds, build_case):
     """
     Run the full Debusine build pipeline for one (vendor, suite, component).
