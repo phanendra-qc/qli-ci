@@ -103,6 +103,8 @@ The tests run inside a `debusine-pkg-builder` container or any host with:
 - `python3-debian`, `python3-tenacity`, `python3-requests`
 - `dpkg-dev` (for `dpkg-source`, used to create the test source package)
 - `gnupg` (for `gpg`/`gpgv`, used by the signing-key checks)
+- `python3-pytest-xdist` (only for the load-testing modes below; not needed for
+  ordinary serial runs)
 
 The signing-key checks shell out to GnuPG's `gpg` and `gpgv`. They are **not**
 compatible with the Sequoia-based `gpg-from-sq` reimplementation: a real
@@ -177,6 +179,39 @@ py.test-3 -x .
 ```
 
 These can be combined: `-m build -k trixie` runs only the build tests for trixie.
+
+## Load testing
+
+The suite can double as a concurrency load test for the Debusine deployment. This
+needs `python3-pytest-xdist` installed (`sudo apt install python3-pytest-xdist`).
+Prefer a staging host — a load run creates many child workspaces and publishes
+many package versions, and nothing is torn down afterwards.
+
+Every build uses a unique child workspace and a unique package name, so concurrent
+builds and publishes do not collide; any failure you see under load is a genuine
+Debusine concurrency issue rather than a test artefact.
+
+Two modes:
+
+- **Existing builds in parallel, no extra builds.** The matrix builds run
+  concurrently with each other, each still built once and shared across its tests:
+
+  ```sh
+  py.test-3 -n16 --dist loadgroup .
+  ```
+
+  `--dist loadgroup` keeps each build's tests on one worker (so the build runs
+  once) while different builds run on different workers.
+
+- **One build per test — maximum concurrency.** `--build-scope=function` drops the
+  per-case build sharing, so every test provisions its own build and publish:
+
+  ```sh
+  py.test-3 -n16 --build-scope=function .
+  ```
+
+Scope the run with the usual `-m`/`-k` selectors, e.g. `-m "build or publish" -k
+debian`, and raise `-n` to push more concurrency.
 
 ## Runtime
 
