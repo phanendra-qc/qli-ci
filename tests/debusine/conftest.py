@@ -57,11 +57,25 @@ _REQUIRED_VARS = [
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     """
-    Fail fast if credentials are missing, but only when a credentialed test is
-    selected. The pure-logic ``unit`` tests need no Debusine account, so a
-    ``-m unit`` run stays offline. Runs ``trylast`` so marker deselection has
-    already pruned ``items`` to what will actually run.
+    Assign xdist groups, then fail fast if credentials are missing (but only when
+    a credentialed test is selected — the pure-logic ``unit`` tests need no
+    Debusine account, so a ``-m unit`` run stays offline). Runs ``trylast`` so
+    marker deselection has already pruned ``items`` to what will actually run.
     """
+    # Group every test that shares a build by its build_case (or, for the signing
+    # tests, their single shared build). Under ``--dist loadgroup`` this keeps all
+    # tests of one build on a single worker, so the build runs once while different
+    # builds run concurrently on different workers. The markers are inert without
+    # ``--dist loadgroup``, so serial and plain ``-n`` runs are unaffected.
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        build_case = callspec.params.get("build_case") if callspec else None
+        if build_case is not None:
+            group = f"{build_case.vendor}-{build_case.suite}-{build_case.component}"
+            item.add_marker(pytest.mark.xdist_group(group))
+        elif "signing" in item.keywords:
+            item.add_marker(pytest.mark.xdist_group("signing"))
+
     if not items or all("unit" in item.keywords for item in items):
         return
     missing = [v for v in _REQUIRED_VARS if not os.environ.get(v)]
