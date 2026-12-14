@@ -3,9 +3,9 @@ name: pkg-example Reset
 description: |
   Resets qualcomm-linux/pkg-example to a clean state without running the
   full e2e loop test. Rebuilds pkg-example's default branch and
-  qli-staging/debian/latest packaging branch from this repo's own
+  qli/debian/latest packaging branch from this repo's own
   tests/pkg-example/ fixtures and pkg-workflows/* templates, and deletes all
-  tags and qcom/*, qli-staging/*, upstream/latest, and debian/pr/* branches. Uses the same
+  tags and qcom/*, qli/*, qli-staging/*, upstream/latest, and debian/pr/* branches. Uses the same
   reset logic as the e2e loop's own reset-lane step.
 
 on:

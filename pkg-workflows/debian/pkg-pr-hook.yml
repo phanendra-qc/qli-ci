@@ -2,7 +2,7 @@ name: PR Build
 
 on:
   pull_request:
-    branches: [ debian/*, qcom/**, qli-staging/** ]
+    branches: [ debian/*, qcom/**, qli/**, qli-staging/** ]
     types: [ opened, synchronize, reopened, closed ]
 
 concurrency:

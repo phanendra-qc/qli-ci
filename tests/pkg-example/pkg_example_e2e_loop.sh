@@ -34,10 +34,19 @@ PREBUILT_FIXTURE_ROOT=".e2e-prebuilt-fixtures"
 
 # Debian packaging branch seeded by every reset, used by the debian and
 # debusine lanes, and the base the ubuntu lane is branched from. The
-# qli-staging/ prefix maps to Debusine's qli-staging workspace and the
-# Staging environment in debusine.yml, so real Debusine releases from the
-# debusine lane land there and not in a production-named workspace.
-DEBIAN_SEED_BRANCH="qli-staging/debian/latest"
+# qli/ prefix maps (via lib/resolve-target-branch) to Debusine's qli workspace,
+# the qli version identifier and the Production environment, with a single
+# internal build-dependency workspace (qli).
+#
+# TEMPORARY WORKAROUND: this used to be qli-staging/debian/latest, which maps to
+# extra_build_dep_workspaces="qli qli-staging" - two internal workspaces. A
+# Debusine regression breaks builds whose packaging has more than one internal
+# build-dependency workspace, so every debusine-lane build (PR check, daily,
+# release) was failing. Targeting qli/ instead drops that to one workspace and
+# sidesteps the bug. Revert this constant to qli-staging/debian/latest once the
+# Debusine fix lands. See the Production-environment notes at the debusine-lane
+# release dispatch below.
+DEBIAN_SEED_BRANCH="qli/debian/latest"
 
 # pkg-example's default branch caller workflows with a 1:1 qli-ci template.
 DEFAULT_BRANCH_CALLER_FILES=(
@@ -479,9 +488,11 @@ rebuild_debian_seed_tree() {
 }
 
 # Wipes and rebuilds pkg-example from scratch: the default branch
-# ($PKG_BASE_REF), all tags, and all qcom/*, qli-staging/*, upstream/latest
+# ($PKG_BASE_REF), all tags, and all qcom/*, qli/*, qli-staging/*, upstream/latest
 # and debian/pr/* branches, then reseeds $DEBIAN_SEED_BRANCH. Must be called from inside the
 # pkg-example clone (repo_dir), with origin already configured for push.
+# qli-staging/* stays in the wipe list so a reset deletes the old seed branch
+# left behind by the pre-workaround qli-staging/debian/latest state.
 perform_repo_reset() {
   local lane="$1"
   # 1. Rebuild the default branch from scratch as a fresh orphan commit.
@@ -510,7 +521,7 @@ perform_repo_reset() {
   # tags behind on origin, which breaks pkg-promote's "upstream tag not
   # already part of the repo" guard on a later promote-tag call. Retry a
   # few times before giving up, in case a delete hasn't propagated yet.
-  log "Wiping tags and qcom/*, qli-staging/*, upstream/latest, debian/pr/* branches"
+  log "Wiping tags and qcom/*, qli/*, qli-staging/*, upstream/latest, debian/pr/* branches"
   local remaining_tags attempt tag
   for attempt in 1 2 3; do
     for tag in $(git ls-remote --tags origin | awk '{print $2}' | grep -v '\^{}$' | sed 's#^refs/tags/##'); do
@@ -531,7 +542,7 @@ perform_repo_reset() {
 
   git push origin --delete upstream/latest >/dev/null 2>&1 || true
   local branch
-  for branch in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/qcom refs/remotes/origin/qli-staging); do
+  for branch in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/qcom refs/remotes/origin/qli refs/remotes/origin/qli-staging); do
     git push origin --delete "$branch" >/dev/null 2>&1 || true
   done
   for branch in $(git branch -r | grep 'origin/debian/pr/' | sed 's|origin/||'); do
@@ -539,7 +550,7 @@ perform_repo_reset() {
   done
 
   git branch -D upstream/latest >/dev/null 2>&1 || true
-  for branch in $(git for-each-ref --format='%(refname:short)' refs/heads/qcom refs/heads/qli-staging); do
+  for branch in $(git for-each-ref --format='%(refname:short)' refs/heads/qcom refs/heads/qli refs/heads/qli-staging); do
     git branch -D "$branch" >/dev/null 2>&1 || true
   done
 
@@ -1700,6 +1711,13 @@ cmd_release_tag() {
   # which publishes into the branch prefix's Debusine workspace and pushes
   # the release commit and tag back. The pkg-* release path is covered by
   # the debian and ubuntu lanes.
+  #
+  # The qli/ seed branch maps to the Production environment (qli-staging mapped
+  # to Staging), so this Release job now runs under pkg-example's Production
+  # GitHub environment. Auto-approve its pending deployment the same way the
+  # debian/ubuntu pkg-release lane does, or it would block on approval and time
+  # out. This only approves the GitHub deployment gate; the publish still runs
+  # against pkg-example's stage Debusine instance, into stage's qli workspace.
   if [[ "$lane" == "debusine" ]]; then
     if ! apply_release_epoch "$lane_branch"; then
       set_tag_phase "$lane" "$tag" "release" "failure" ""
@@ -1707,7 +1725,7 @@ cmd_release_tag() {
       return 1
     fi
 
-    if ! dispatch_workflow_and_wait .github/workflows/debusine-release.yml "$lane_branch" -f release=true; then
+    if ! dispatch_workflow_and_wait .github/workflows/debusine-release.yml "$lane_branch" --auto-approve-pending-deployments -f release=true; then
       set_tag_phase "$lane" "$tag" "release" "failure" "$LAST_RUN_URL"
       mark_overall_failure "debusine-release.yml failed for ${lane} ${tag}"
       return 1
