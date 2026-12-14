@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 #
-# SPDX-License-Identifier: BSD-3-Clause-Clear
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Resolve distro family/suite from a branch-like ref.
 # The last two '/'-delimited fields are interpreted as "<family>/<suite>".

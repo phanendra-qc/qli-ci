@@ -19,7 +19,7 @@ Options:
 """
 
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-# SPDX-License-Identifier: BSD-3-Clause-Clear
+# SPDX-License-Identifier: BSD-3-Clause
 
 # This tool's effect on a repository must match what SPECIFICATION.md
 # describes. Before changing what configuration this tool applies or verifies,

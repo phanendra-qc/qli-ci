@@ -10,7 +10,7 @@ Upstream bug: https://salsa.debian.org/freexian-team/debusine/-/work_items/1162
 """
 
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
-# SPDX-License-Identifier: BSD-3-Clause-Clear
+# SPDX-License-Identifier: BSD-3-Clause
 
 import argparse
 import asyncio
