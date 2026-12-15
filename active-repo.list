@@ -14,7 +14,6 @@ pkg-camx-dev
 pkg-camx-dkms
 pkg-camx-firmware-glymur
 pkg-camx-firmware-hamoa
-pkg-camx-firmware-kodiak
 pkg-camx-firmware-lemans
 pkg-camx-glymur
 pkg-camx-hamoa
