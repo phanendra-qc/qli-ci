@@ -132,12 +132,14 @@ visibility, without ever needing to know a secret's value).
 
 **Usage:**
 ```bash
-./set-repo-secrets [--check] [--force] <repo-name>
+./set-repo-secrets [--check] [--force] <repo-name> [repo-name ...]
 ```
 
 **Arguments:**
-- `repo-name`: Repository name with pkg- prefix (e.g., `pkg-fastrpc`
-  expands to `qualcomm-linux/pkg-fastrpc`)
+- `repo-name`: One or more repository names with pkg- prefix (e.g.,
+  `pkg-fastrpc` expands to `qualcomm-linux/pkg-fastrpc`). When several
+  are given, the secret values are prompted for once and then applied to
+  every repository.
 
 **Options:**
 - `--check`: Report whether each required secret is present and when it
@@ -178,6 +180,9 @@ the correct value without overwriting it.
 ```bash
 # Set secrets interactively
 ./set-repo-secrets pkg-fastrpc
+
+# Set the same secrets on several repositories, prompting only once
+./set-repo-secrets pkg-fastrpc pkg-tetris pkg-watchdog
 
 # Check which required secrets are present and when they were last updated
 ./set-repo-secrets --check pkg-fastrpc
