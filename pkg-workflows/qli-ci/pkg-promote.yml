@@ -1,4 +1,5 @@
 name: Promote
+run-name: Promote ${{ inputs.debian-branch }} to ${{ inputs.upstream-tag }}
 
 on:
   workflow_dispatch:
@@ -14,6 +15,30 @@ on:
         type: string
         required: true
 
+      upstream-repo:
+        description: Upstream GitHub repo (owner/name). Defaults to the UPSTREAM_REPO_GITHUB_NAME variable
+        type: string
+        required: false
+        default: ""
+
+      promotion-version:
+        description: Optional full changelog version for the promotion (e.g. 1.2.3-0qli1~)
+        type: string
+        required: false
+        default: ""
+
+      promotion-pr-branch:
+        description: Optional promotion PR branch name. Defaults to debian/pr/<promotion-version>
+        type: string
+        required: false
+        default: ""
+
+# Promotions of different packaging branches move the shared upstream/latest
+# branch, so they run one after another.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   packages: read
@@ -28,6 +53,8 @@ jobs:
       qli-ci-ref: main
       debian-branch: ${{inputs.debian-branch}}
       upstream-tag: ${{inputs.upstream-tag}}
-      upstream-repo: ${{vars.UPSTREAM_REPO_GITHUB_NAME}}
+      upstream-repo: ${{inputs.upstream-repo || vars.UPSTREAM_REPO_GITHUB_NAME}}
+      promotion-version: ${{inputs.promotion-version}}
+      promotion-pr-branch: ${{inputs.promotion-pr-branch}}
     secrets:
       PAT: ${{secrets.DEB_PKG_BOT_CI_TOKEN}} # If the source repo is private, this secret is necessary to be provided in the repo

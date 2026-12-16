@@ -30,6 +30,20 @@ on:
         type: string
         required: true
 
+      promotion-version:
+        description: |
+          Optional full changelog version for the promotion (e.g. 1.2.3-1~ or 1.2.3-0qli1~bpo13+1~).
+          Defaults to the version derived from the debian-branch prefix.
+        type: string
+        required: false
+        default: ""
+
+      promotion-pr-branch:
+        description: Optional promotion PR branch name. Defaults to debian/pr/<promotion-version>.
+        type: string
+        required: false
+        default: ""
+
     secrets:
       PAT:
         required: true
@@ -100,6 +114,8 @@ jobs:
       - name: Resolve promotion changelog revision
         env:
           INPUTS_DEBIAN_BRANCH: ${{inputs.debian-branch}}
+          INPUTS_PROMOTION_VERSION: ${{inputs.promotion-version}}
+          INPUTS_PROMOTION_PR_BRANCH: ${{inputs.promotion-pr-branch}}
         run: |
           set -euo pipefail
 
@@ -142,8 +158,12 @@ jobs:
           esac
           # helps distinguishing local builds
           PROMOTION_VERSION="${PROMOTION_VERSION}~"
+          if [[ -n "${INPUTS_PROMOTION_VERSION}" ]]; then
+            # Caller-provided version (e.g. keeping a branch's existing revision style)
+            PROMOTION_VERSION="${INPUTS_PROMOTION_VERSION}"
+          fi
           PROMOTION_BRANCH_VERSION="$(sanitize_version_for_ref "${PROMOTION_VERSION}")"
-          PROMOTION_PR_BRANCH="debian/pr/${PROMOTION_BRANCH_VERSION}"
+          PROMOTION_PR_BRANCH="${INPUTS_PROMOTION_PR_BRANCH:-debian/pr/${PROMOTION_BRANCH_VERSION}}"
           if ! git check-ref-format "refs/heads/${PROMOTION_PR_BRANCH}"; then
             echo "❌ Computed promotion PR branch '${PROMOTION_PR_BRANCH}' is not a valid git ref."
             exit 1
@@ -248,7 +268,9 @@ jobs:
         env:
           INPUTS_UPSTREAM_TAG: ${{inputs.upstream-tag}}
         run: |
-          if (git tag --list | grep "${INPUTS_UPSTREAM_TAG}"); then
+          # Exact match: a substring grep also hits upstream/<tag> created by an
+          # earlier promotion of another packaging branch when tags have no "v" prefix.
+          if git rev-parse -q --verify "refs/tags/${INPUTS_UPSTREAM_TAG}" >/dev/null; then
             echo "❌ The supplied upstream tag is wrong as it pertains to this repo already."
             exit 1
           fi

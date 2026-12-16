@@ -1,4 +1,5 @@
 name: Release
+run-name: Release ${{ inputs.debian-branch }}
 description: |
   Release a new package version.
   This workflow is manually triggered via workflow_dispatch.
