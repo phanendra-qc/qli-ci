@@ -1,0 +1,50 @@
+name: meta-qcom pkg check
+run-name: meta-qcom pkg check ${{ inputs.repos || 'all' }}
+description: |
+  Every morning: for each pkg repo mapped in scripts/pkg_sync/pkg-map.yaml, check
+  that the Ubuntu (qcom/ubuntu/resolute) and Debian (qli/debian/latest) branches
+  carry the meta-qcom wrynose recipe version, and promote when a branch is behind
+  and no PR for the version is open. qli/debian/trixie is a backport: after
+  qli/debian/latest released the version, its qli/debian/<version> tag is merged
+  with a ~bpo13+1 entry. Repos with META_QCOM_SYNC=true get the bot PRs merged on
+  green checks and released; others leave that to the maintainers.
+  A repo acts only with its variable META_QCOM_CHECK=true, and only when this
+  repository's variable META_QCOM_DAILY is "true"; otherwise everything is a dry run.
+  See scripts/pkg_sync/README.md.
+
+on:
+  schedule:
+    - cron: "30 2 * * *" # 08:00 IST
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: Space-separated pkg repos (empty = all mapped repos)
+        type: string
+        default: ""
+      dry-run:
+        description: Only report
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: meta-qcom pkg check
+    uses: ./.github/workflows/pkg-meta-check-reusable-workflow.yml
+    with:
+      qli-ci-ref: ${{ github.sha }}
+      qli-ci-repo: ${{ github.repository }}
+      meta-branch: wrynose
+      repos: ${{ inputs.repos || 'all' }}
+      repo-vars: true
+      deb-maintainer-name: ${{ vars.DEB_PKG_BOT_CI_NAME }}
+      deb-maintainer-email: ${{ vars.DEB_PKG_BOT_CI_EMAIL }}
+      dry-run: ${{ vars.META_QCOM_DAILY != 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
+    secrets:
+      PAT: ${{ secrets.PKG_SYNC_TOKEN }}

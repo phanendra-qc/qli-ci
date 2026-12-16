@@ -1,0 +1,52 @@
+name: Qualcomm meta-qcom Sync Reusable Workflow
+description: |
+  Merges the promotion PRs that pkg-meta-dispatch-reusable-workflow.yml started for
+  a merged meta-qcom recipe version (head branch meta-qcom-sync/...) once their
+  checks pass, then dispatches the release workflow. Runs when a PR build of such
+  a PR finishes and hourly as a safety net. See scripts/pkg_sync/README.md.
+
+on:
+  workflow_call:
+    inputs:
+      qli-ci-ref:
+        description: The ref name that was used to invoke this reusable workflow
+        type: string
+        required: true
+    secrets:
+      PAT:
+        description: |
+          DEB_PKG_BOT_CI_TOKEN of the package repo: merge and label PRs, dispatch the
+          release. A PAT, not GITHUB_TOKEN, so the merge triggers post-merge workflows.
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  reconcile:
+    name: Merge and release sync PRs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout qli-ci
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: qualcomm-linux/qli-ci
+          ref: ${{ inputs.qli-ci-ref }}
+          token: ${{ secrets.PAT }}
+          path: ./qli-ci
+          sparse-checkout: scripts/pkg_sync
+          persist-credentials: false
+
+      - name: Reconcile
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$EVENT_NAME" = workflow_run ]; then
+            python3 qli-ci/scripts/pkg_sync/reconcile.py --repo "$GITHUB_REPOSITORY" --head-sha "$HEAD_SHA"
+          else
+            python3 qli-ci/scripts/pkg_sync/reconcile.py --repo "$GITHUB_REPOSITORY" --all
+          fi

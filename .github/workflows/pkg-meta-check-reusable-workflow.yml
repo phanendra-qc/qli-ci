@@ -1,0 +1,155 @@
+name: Qualcomm meta-qcom pkg Check Reusable Workflow
+description: |
+  Called daily by qli-ci pkg-meta-daily.yml for every mapped pkg repo (repos: all),
+  and by a pkg repo's own pkg-meta-check.yml when a bot PR build finishes. Compares
+  the meta-qcom recipe on one meta-qcom branch with the packaging branches that
+  follow it in pkg-map.yaml (wrynose -> qcom/ubuntu/resolute, qli/debian/latest)
+  and their Debian backports (qli/debian/trixie), or one given branch. When a deb
+  is behind and no PR for the version is open on that branch it starts the update:
+
+  - source repo: workflow_dispatch pkg-promote.yml with the upstream tag of the
+    recipe SRCREV and the next version of the branch.
+  - prebuilt repo (debian/watch): PR setting the debian/changelog version.
+  - Debian backport branch: once qli/debian/latest released the version, a PR
+    merging tag qli/debian/<version> with a <version>~bpo13+1 entry.
+
+  auto-merge false: the maintainers are assigned a tracking issue (label
+  meta-qcom-sync) and asked for review; the issue lists the next step (review/merge,
+  run Release). auto-merge true: the bot PR is merged once all checks pass and the
+  release is dispatched (also the first release of a branch); the maintainers are
+  only notified on failures and for the release approval. The issue is closed once
+  the released version matches meta-qcom.
+  See scripts/pkg_sync/README.md.
+
+on:
+  workflow_call:
+    inputs:
+      qli-ci-ref:
+        description: The ref name that was used to invoke this reusable workflow
+        type: string
+        required: true
+      qli-ci-repo:
+        description: qli-ci repository with scripts/pkg_sync; empty uses <caller org>/qli-ci (staging pilots)
+        type: string
+        default: ""
+      repos:
+        description: |
+          pkg repos to check: empty = the calling repo, "all" = every enabled repo in
+          pkg-map.yaml, or space-separated names
+        type: string
+        default: ""
+      repo-vars:
+        description: |
+          Read the opt-in per pkg repo (META_QCOM_CHECK acts, META_QCOM_SYNC selects
+          auto-merge, PKG_MAINTAINERS); the PAT then needs variables read
+        type: boolean
+        default: false
+      meta-repo:
+        description: meta-qcom repository the recipe versions are read from
+        type: string
+        default: qualcomm-linux/meta-qcom
+      meta-branch:
+        description: meta-qcom branch with the recipe versions to follow
+        type: string
+        default: wrynose
+      debian-branch:
+        description: Packaging branch to check; empty checks every branch following meta-branch
+        type: string
+        default: ""
+      auto-merge:
+        description: Merge green bot sync PRs and release them; notify maintainers only on failures
+        type: boolean
+        default: false
+      maintainers:
+        description: |
+          GitHub handles to notify (e.g. "@user1 @qualcomm-linux/camera"). Empty uses
+          the owners of the `*` rule in CODEOWNERS of the default branch.
+        type: string
+        default: ""
+      deb-maintainer-name:
+        description: Name for the debian/changelog trailer of prebuilt PRs
+        type: string
+        default: ""
+      deb-maintainer-email:
+        description: Email for the debian/changelog trailer of prebuilt PRs
+        type: string
+        default: ""
+      dry-run:
+        description: Only report, do not dispatch, open PRs or issues
+        type: boolean
+        default: false
+    secrets:
+      PAT:
+        description: |
+          DEB_PKG_BOT_CI_TOKEN of the package repo, or qli-ci PKG_SYNC_TOKEN for
+          repos: all (same scopes on every mapped pkg repo): workflow dispatch (actions write),
+          push a sync branch and open PRs/issues (contents, pull-requests, issues
+          write), auto-merge status (statuses write). A PAT, not GITHUB_TOKEN, so the
+          PR build runs on bot PRs and the merge triggers post-merge workflows.
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check ${{ inputs.debian-branch || 'packaging branches' }} vs meta-qcom ${{ inputs.meta-branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout qli-ci
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.qli-ci-repo || format('{0}/qli-ci', github.repository_owner) }}
+          ref: ${{ inputs.qli-ci-ref }}
+          path: ./qli-ci
+          sparse-checkout: |
+            scripts/pkg_sync
+            lib/watch-allowlist
+          persist-credentials: false
+
+      # Bare, blobless: recipes are read with `git show`; nothing is checked out.
+      - name: Fetch meta-qcom
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
+          META_REPO: ${{ inputs.meta-repo }}
+          BRANCH: ${{ inputs.meta-branch }}
+        run: |
+          # gh as git credential helper: a staging meta-qcom may be private; the check
+          # step fetches blobs lazily with the same GH_TOKEN
+          gh auth setup-git
+          git init -q --bare meta.git
+          # a named promisor remote lets `git show` fetch blobs lazily
+          git -C meta.git remote add origin "https://github.com/${META_REPO}"
+          git -C meta.git config remote.origin.promisor true
+          git -C meta.git config remote.origin.partialclonefilter blob:none
+          git -C meta.git fetch -q --filter=blob:none --no-tags origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+
+      # backports merge debian/changelog with dpkg-mergechangelogs
+      - name: Install dpkg-dev
+        run: command -v dpkg-mergechangelogs || (sudo apt-get update -q && sudo apt-get install -qy dpkg-dev)
+
+      - name: Check and notify
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
+          META_BRANCH: ${{ inputs.meta-branch }}
+          DEBIAN_BRANCH: ${{ inputs.debian-branch }}
+          PKG_MAINTAINERS: ${{ inputs.maintainers }}
+          DEBFULLNAME: ${{ inputs.deb-maintainer-name }}
+          DEBEMAIL: ${{ inputs.deb-maintainer-email }}
+          AUTO_MERGE: ${{ inputs.auto-merge }}
+          REPOS: ${{ inputs.repos }}
+          REPO_VARS: ${{ inputs.repo-vars }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          args=(--meta-git meta.git --meta-branch "$META_BRANCH" --allowlist qli-ci/lib/watch-allowlist)
+          case "$REPOS" in
+            "") args+=(--repo "$GITHUB_REPOSITORY") ;;
+            all) args+=(--all) ;;
+            *) for r in $REPOS; do args+=(--repo "$r"); done ;;
+          esac
+          [ "$REPO_VARS" = true ] && args+=(--repo-vars)
+          [ -n "$DEBIAN_BRANCH" ] && args+=(--branch "$DEBIAN_BRANCH")
+          [ "$AUTO_MERGE" = true ] && args+=(--auto)
+          [ "$DRY_RUN" = true ] && args+=(--dry-run)
+          python3 qli-ci/scripts/pkg_sync/check.py "${args[@]}"

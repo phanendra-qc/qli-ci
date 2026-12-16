@@ -1,0 +1,43 @@
+name: Meta-qcom Sync
+description: |
+  Merge the promotion PRs opened for a merged meta-qcom recipe version
+  (head branch meta-qcom-sync/...) once their checks pass, then release.
+  See qli-ci scripts/pkg_sync/README.md. Synced to every pkg repo by workflows_sync;
+  it only acts when the repository variable META_QCOM_SYNC is "true".
+
+on:
+  # Re-evaluate a sync PR as soon as its build finishes. The job only reads PR
+  # metadata and check results through the API; it never checks out or executes
+  # PR code, and only same-repo meta-qcom-sync/ branches are considered.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["PR Build", "Debusine PR Check"]
+    types: [completed]
+  # safety net for lost events
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  # one run at a time so a PR is never merged or released twice; GitHub keeps only
+  # the newest pending run, which is fine: every run re-reads state
+  group: meta-qcom-pkg-sync # shared with Meta-qcom Check
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  sync:
+    name: Meta-qcom Sync
+    if: >-
+      vars.META_QCOM_SYNC == 'true' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        startsWith(github.event.workflow_run.head_branch, 'meta-qcom-sync/')))
+    uses: qualcomm-linux/qli-ci/.github/workflows/pkg-meta-sync-reusable-workflow.yml@main
+    with:
+      qli-ci-ref: main
+    secrets:
+      PAT: ${{ secrets.DEB_PKG_BOT_CI_TOKEN }}

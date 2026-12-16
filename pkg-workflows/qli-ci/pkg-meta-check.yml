@@ -1,0 +1,69 @@
+name: Meta-qcom Check
+run-name: Meta-qcom Check ${{ inputs.debian-branch || 'all packaging branches' }}
+description: |
+  Check that the packaging branches (Ubuntu and Debian, from qli-ci pkg-map.yaml)
+  carry the meta-qcom recipe version and source revision. If a deb is behind, start
+  the promotion (source) or changelog PR (prebuilt).
+  With META_QCOM_SYNC "true" (auto mode) the bot PR is merged once all its checks
+  pass and the release is dispatched, including the first release of a branch; the
+  maintainers (PKG_MAINTAINERS variable or CODEOWNERS) are only notified on
+  failures and for the release approval. Otherwise they review, merge and release.
+  See qli-ci scripts/pkg_sync/README.md.
+  The daily run for all pkg repos is qli-ci pkg-meta-daily.yml; this copy merges a
+  bot PR as soon as its build finishes. Synced to every pkg repo by workflows_sync;
+  it only reports until the repository variable META_QCOM_CHECK is "true".
+
+# The daily check of every pkg repo runs in qli-ci (pkg-meta-daily.yml); this copy
+# only reacts to bot PR builds and manual runs.
+on:
+  # Re-evaluate as soon as a bot PR build finishes (auto mode merges it). The job
+  # only reads PR metadata and check results through the API; it never checks out
+  # or executes PR code.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["PR Build", "Debusine PR Check"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      debian-branch:
+        description: Packaging branch to check; empty checks every branch following meta-branch
+        type: string
+        default: ""
+      meta-branch:
+        description: meta-qcom branch to follow
+        type: string
+        default: wrynose
+      dry-run:
+        description: Only report
+        type: boolean
+        default: true
+
+concurrency:
+  # shared with Meta-qcom Sync: one run at a time so a PR is never merged or
+  # released twice; every run re-reads state, so a dropped pending run is harmless
+  group: meta-qcom-pkg-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Meta-qcom Check
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.META_QCOM_CHECK == 'true' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'meta-qcom-sync/'))
+    uses: qualcomm-linux/qli-ci/.github/workflows/pkg-meta-check-reusable-workflow.yml@main
+    with:
+      qli-ci-ref: main
+      qli-ci-repo: ${{ github.repository_owner }}/qli-ci # must match the org in `uses:`
+      meta-branch: ${{ inputs.meta-branch || 'wrynose' }}
+      debian-branch: ${{ inputs.debian-branch || '' }}
+      auto-merge: ${{ vars.META_QCOM_SYNC == 'true' }}
+      maintainers: ${{ vars.PKG_MAINTAINERS }}
+      deb-maintainer-name: ${{ vars.DEB_PKG_BOT_CI_NAME }}
+      deb-maintainer-email: ${{ vars.DEB_PKG_BOT_CI_EMAIL }}
+      dry-run: ${{ vars.META_QCOM_CHECK != 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
+    secrets:
+      PAT: ${{ secrets.DEB_PKG_BOT_CI_TOKEN }}

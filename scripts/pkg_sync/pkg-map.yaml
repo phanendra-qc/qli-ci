@@ -1,0 +1,61 @@
+# meta-qcom recipe -> pkg-* repo mapping for the meta-qcom sync automation.
+#
+# One entry per pkg repo:
+#   recipe:     meta-qcom recipe basename (file <recipe>_<ver>.bb or <recipe>.bb)
+#   type:       source   - upstream git tag is promoted with pkg-promote-reusable-workflow
+#               prebuilt - Artifactory tarball; upstream.conf repos use
+#                          pkg-promote-prebuilt-reusable-workflow, debian/watch repos
+#                          get a changelog bump (detected per branch at plan time)
+#   srcrev-var: SRCREV variable to track for multi-source recipes (default SRCREV)
+#   branches:   override of `meta-branches` for this repo
+#   disabled:   reason; repo is skipped by dispatch and drift
+#
+# meta-branches: which pkg packaging branches follow which meta-qcom branch.
+# Branches that do not exist in a given repo are skipped.
+#
+# backports: Debian branches that are not promoted directly. Once the `from` branch
+# has released the meta-qcom version (tag qli/debian/<version>), that tag is merged
+# into the backport branch with a `<version>~bpo<N>+1` "Rebuild for <suite>" entry,
+# the same way as the manual backports. Prebuilt repos get the changelog bump
+# instead, after the same wait.
+
+meta-repo: qualcomm-linux/meta-qcom
+org: qualcomm-linux
+
+meta-branches:
+  wrynose: [qcom/ubuntu/resolute, qli/debian/latest]
+
+backports:
+  qli/debian/trixie: {from: qli/debian/latest, bpo: 13}
+
+packages:
+  pkg-fastrpc:              {recipe: fastrpc, type: source}
+  pkg-video-driver:         {recipe: iris-video-dlkm, type: source}
+  pkg-kgsl:                 {recipe: kgsl-dlkm, type: source}
+  pkg-minkipc:              {recipe: minkipc, type: source, srcrev-var: SRCREV_minkipc}
+  pkg-quic-teec:            {recipe: qcomtee, type: source}
+  pkg-gbm-msm-backend:      {recipe: msm-gbm-backend, type: source}
+  pkg-mink-idl-compiler:    {recipe: mink-idl-compiler, type: source}
+  pkg-sensinghub:           {recipe: sensinghub, type: source}
+  pkg-time-services:        {recipe: time-services, type: source}
+  pkg-urm:                  {recipe: userspace-resource-manager, type: source}
+  pkg-camx-dkms:            {recipe: camx-dlkm, type: source}
+  pkg-optee-client:         {recipe: minkipc, type: source, srcrev-var: SRCREV_opteec}
+  pkg-optee-test:           {recipe: minkipc, type: source, srcrev-var: SRCREV_opteet}
+  pkg-qmi-framework:        {recipe: qmi-framework, type: source}
+  pkg-qti-camera-service:   {recipe: camera-service, type: source}
+  pkg-adreno:               {recipe: qcom-adreno, type: prebuilt}
+  pkg-diag-router:          {recipe: diag-router, type: prebuilt}
+  pkg-libdiag:              {recipe: libdiag, type: prebuilt}
+  pkg-qcom-sensors:         {recipe: qcom-sensors-binaries, type: prebuilt}
+  pkg-camx-hamoa:           {recipe: camxlib-hamoa, type: prebuilt}
+  pkg-camx-kodiak:          {recipe: camxlib-kodiak, type: prebuilt}
+  pkg-camx-lemans:          {recipe: camxlib-lemans, type: prebuilt}
+  pkg-camx-firmware-hamoa:  {recipe: camxfirmware-hamoa, type: prebuilt}
+  pkg-camx-firmware-kodiak: {recipe: camxfirmware-kodiak, type: prebuilt}
+  pkg-qcom-fastcv-binaries: {recipe: qcom-fastcv-binaries, type: prebuilt}
+  pkg-qimsdk-smartvenc:     {recipe: smart-venc-ctrl-algo, type: prebuilt}
+  pkg-camx-firmware-lemans:
+    {recipe: camxfirmware-lemans, type: prebuilt, disabled: "deb uses generic camxfirmware tarball, not the per-SoC recipe"}
+  pkg-camx-dev:
+    {recipe: camxcommon-headers, type: prebuilt, disabled: "camx-headers vs camxcommon-headers use different version schemes"}
