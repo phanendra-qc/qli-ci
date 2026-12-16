@@ -16,8 +16,16 @@ set -o pipefail
 #     forky (debian/latest) is a development suite with no backports, so it is
 #     skipped.
 #   * Every build uses the aptitude build-dep resolver (see
-#     configure_aptitude_resolver below), which copes with low-priority
+#     configure_task_overrides below), which copes with low-priority
 #     backports far better than the default apt resolver.
+
+# autopkgtest runs for every build, report-only (qualcomm-linux/qli-ci#192):
+# results are recorded in Debusine, but no QA result fails the build, whether a
+# failed test, uninstallable test dependencies or a testbed error. Build and
+# publish failures still fail the build. The backend is pinned to unshare,
+# so moving to other runners such as VMs will be an explicit change.
+# unshare cannot provide isolation-container or isolation-machine, so tests
+# restricted to those are skipped.
 
 # Dependencies:
 #   debusine-client, python3-debusine, yq
@@ -80,33 +88,40 @@ apply_extra_repositories_workaround() {
     mv "$tmpfile" "$yaml_file"
 }
 
-# Make the sbuild tasks for this build use the aptitude build-dep resolver.
+# Override task data for this build: make the sbuild tasks use the aptitude
+# build-dep resolver, and make QA report-only by setting the qa sub-workflow's
+# fail_on to never.
 #
 # Why task configuration instead of a workflow parameter:
 #   build_dep_resolver cannot be passed as debian_pipeline (or sbuild) workflow
 #   task_data. Those workflow-data models forbid unknown keys (pydantic
 #   extra="forbid") and simply do not define the field; the sbuild workflow only
 #   ever sets it internally (aspcud for debian:experimental). The field exists
-#   solely on the low-level Sbuild *worker* task. Debusine's supported mechanism
-#   for overriding worker-task data is a debusine:task-configuration collection:
-#   entries matching (task_type, task_name, ...) are merged into the task's
-#   task_data when it becomes pending. So we set it there.
+#   solely on the low-level Sbuild *worker* task. Likewise debian_pipeline sets
+#   the qa workflow's fail_on itself and does not let callers choose it.
+#   Debusine's supported mechanism for overriding task data is a
+#   debusine:task-configuration collection: entries matching
+#   (task_type, task_name, ...) are merged into the task's task_data when it
+#   becomes pending, for worker tasks and workflows alike (a child workflow
+#   becomes pending before it is populated). So we set them there.
 #
 # Why this is safe and correctly scoped:
 #   The collection is created in the ephemeral child workspace this run just
 #   created and owns (the CI token is its owner). The override therefore applies
-#   only to this build's sbuild task(s) and cannot affect any other build,
-#   branch, or shared workspace. The workspace - and this configuration with it -
-#   is discarded when the run ends. The child does not have a task-configuration
-#   collection by default (it is not a singleton category), so we create one.
+#   only to this build's sbuild task(s) and qa workflow and cannot affect any
+#   other build, branch, or shared workspace. The workspace - and this
+#   configuration with it - is discarded when the run ends. The child does not
+#   have a task-configuration collection by default (it is not a singleton
+#   category), so we create one.
 #
 # Timing: this runs after the child workspace exists but before the
-# debian_pipeline workflow starts; the override is read later, when each sbuild
-# work request becomes pending during orchestration.
+# debian_pipeline workflow starts; the overrides are read later, when each sbuild
+# task or the qa workflow becomes pending during orchestration.
 #
 # subject/context are intentionally omitted: a bare Worker/sbuild entry matches
-# every sbuild task, and this throwaway workspace only ever builds one package.
-configure_aptitude_resolver() {
+# every sbuild task (and Workflow/qa the qa workflow), and this throwaway
+# workspace only ever builds one package.
+configure_task_overrides() {
     local tmp
     debusine collection create default@debusine:task-configuration < /dev/null
     tmp=$(mktemp -d)
@@ -118,6 +133,12 @@ task_type: Worker
 task_name: sbuild
 override_values:
   build_dep_resolver: aptitude
+END
+        cat > qa-report-only.yaml <<END
+task_type: Workflow
+task_name: qa
+override_values:
+  fail_on: never
 END
         debusine task-config push
     )
@@ -145,7 +166,7 @@ workflow_start_output=$(echo "suffix: $child_ci_suffix"|debusine workflow start 
 echo "Workflow start output: $workflow_start_output" >&2
 workflow_id=$(echo "$workflow_start_output"|yq -r .id)
 "$lib_dir"/poll_workflow.py "$workflow_id"
-configure_aptitude_resolver
+configure_task_overrides
 debusine archive suite create \
     --architecture all \
     --architecture amd64 \
@@ -164,7 +185,8 @@ vendor: debian
 sbuild_environment_variant: buildd
 lintian_fail_on_severity: none
 enable_blhc: false
-enable_autopkgtest: false
+enable_autopkgtest: true
+autopkgtest_backend: unshare
 enable_piuparts: false
 codename: $SUITE
 suite: $SUITE@debian:suite

@@ -162,6 +162,11 @@ a wrapper:
 - Branch prefix also determines the package version string identifier:
   - `qli/` or `qcom/` (transitional) -> `qli`
   - `qli-staging/` -> `qli+staging`
+- `lib/build` runs autopkgtest for every build
+  (`autopkgtest_backend: unshare`) in report-only mode: results are recorded
+  in Debusine, but no QA result fails the build. This uses a
+  task-configuration override setting the `qa` sub-workflow's `fail_on` to
+  `never`.
 
 Design decisions to preserve:
 
