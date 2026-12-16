@@ -1,6 +1,6 @@
 name: Meta-qcom Sync
 description: |
-  Merge the promotion PRs opened for a merged meta-qcom recipe version
+  Merge the promotion PRs opened by the meta-qcom check for a recipe version
   (head branch meta-qcom-sync/...) once their checks pass, then release.
   See qli-ci scripts/pkg_sync/README.md. Synced to every pkg repo by workflows_sync;
   it only acts when the repository variable META_QCOM_SYNC is "true".

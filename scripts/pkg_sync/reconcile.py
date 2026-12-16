@@ -5,7 +5,7 @@
 """pkg repo side: merge meta-qcom sync promotion PRs once green, then release.
 
 A sync PR is a promotion PR whose head branch is `meta-qcom-sync/...`, opened by
-pkg-promote.yml after dispatch.py saw the version merged on meta-qcom. There is
+pkg-promote.yml after check.py found the branch behind the meta-qcom recipe. There is
 no gate left to wait for, so:
 
   checks green         -> merge (merge commit, PAT so post-merge workflows run),

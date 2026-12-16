@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-"""Workflow dispatches on a pkg repo, shared by dispatch.py and reconcile.py."""
+"""Workflow dispatches on a pkg repo, shared by check.py, plan.py and reconcile.py."""
 
 from __future__ import annotations
 
@@ -17,11 +17,6 @@ ACTIVE = ("queued", "in_progress", "waiting", "pending", "requested")
 
 def default_branch(gh: GH, repo: str) -> str:
     return gh.api(f"repos/{repo}")["default_branch"]
-
-
-def sync_enabled(gh: GH, repo: str) -> bool:
-    var = gh.api(f"repos/{repo}/actions/variables/{config.ENABLE_VAR}", missing_ok=True) or {}
-    return var.get("value") == "true"
 
 
 def release_workflow(gh: GH, repo: str, branch: str) -> str:

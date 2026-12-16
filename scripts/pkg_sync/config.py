@@ -13,12 +13,12 @@ import yaml
 DEFAULT_MAP = os.path.join(os.path.dirname(__file__), "pkg-map.yaml")
 TYPES = ("source", "prebuilt")
 
-# Promotion PRs opened for a meta-qcom merge use this head branch prefix; the
+# Promotion PRs opened by the meta-qcom check use this head branch prefix; the
 # pkg repo reconcile job merges and releases only those.
 SYNC_PREFIX = "meta-qcom-sync/"
 LABEL = "meta-qcom-sync"
 LABEL_RELEASED = "meta-qcom-released"
-# per pkg repo opt-in (repository variable), read by dispatch.py and pkg-meta-sync.yml
+# per pkg repo opt-in for auto merge and release (repository variable), read by check.py and pkg-meta-sync.yml
 ENABLE_VAR = "META_QCOM_SYNC"
 
 

@@ -1,50 +1,55 @@
 # meta-qcom → pkg-* sync
 
 Keeps the packaging branches of the `pkg-*` repos at the recipe versions of
-meta-qcom. When a meta-qcom PR that changes a mapped recipe version merges, the
-qli-ci reusable workflow dispatches a workflow on each mapped pkg repo:
+meta-qcom. Everything runs on the pkg side through qli-ci reusable workflows.
+meta-qcom gets no workflow, token or other change; its recipes are only read
+(`git fetch` of the public repo).
 
-- source repos: `pkg-promote.yml` (upstream tag == SRCREV). The promotion PR is
-  merged once its checks pass, then the release workflow is dispatched.
-- prebuilt repos (`debian/watch`): no promotion. The top `debian/changelog` entry is
-  set to the new version, then the release workflow is dispatched.
+- source repos: `pkg-promote.yml` (upstream tag == recipe SRCREV) on branch
+  `meta-qcom-sync/<version>/<debian branch>`. The promotion PR is merged once its
+  checks pass, then the release workflow is dispatched.
+- prebuilt repos (`debian/watch`): no promotion. A PR sets the top `debian/changelog`
+  entry to the new version; once it is merged, the release workflow is dispatched.
 
 ```
-meta-qcom push to wrynose/master (PR merge)
-  pkg-sync.yml ─> qli-ci pkg-meta-dispatch-reusable-workflow.yml ── dispatch.py
-    recipes read with git show (before vs after); per changed recipe, per branch:
-    plan.py: skip | aligned | busy | promote | release | error
-      ├─ promote -> gh workflow run pkg-promote.yml  (branch meta-qcom-sync/<version>/<debian branch>)
-      └─ release -> commit d/changelog (Contents API) -> gh workflow run debusine-release.yml | pkg-release.yml
-    summary comment on the merged meta-qcom PR
-pkg-* repo: pkg-meta-sync.yml (PR Build / Debusine PR Check finished, hourly)
-  ─> pkg-meta-sync-reusable-workflow.yml ── reconcile.py, per meta-qcom-sync/ PR:
-       checks green  -> ready, merge (merge commit), delete branch, dispatch release,
-                        label `meta-qcom-released`
-       checks failed -> `meta-qcom/auto-merge` failure status, PR left for a human
+qli-ci pkg-meta-daily.yml (08:00 IST; acts only with qli-ci variable META_QCOM_DAILY=true)
+  └─ pkg-meta-check-reusable-workflow.yml  repos=all repo-vars=true ── check.py
+       meta-qcom wrynose recipe (PV/SRCREV) vs each packaging branch in pkg-map.yaml:
+         qcom/ubuntu/resolute, qli/debian/latest     promoted directly
+         qli/debian/trixie                           ~bpo13+1 backport of qli/debian/latest
+       aligned / ahead      -> close the tracking issue
+       behind, no PR        -> promote (source) | changelog PR (prebuilt)
+       bot PR open          -> auto: merge when all checks are green, dispatch release
+                               review: request review from the maintainers
+       merged, unreleased   -> dispatch release (also the first release of a branch)
+       manual cases         -> tracking issue + @PKG_MAINTAINERS
+pkg-* repo pkg-meta-check.yml (meta-qcom-sync/ PR build finished, workflow_dispatch)
+  └─ same reusable workflow for this repo only, so the merge follows CI right away
+pkg-* repo pkg-meta-sync.yml (PR Build / Debusine PR Check finished, hourly)
+  └─ pkg-meta-sync-reusable-workflow.yml ── reconcile.py, per meta-qcom-sync/ PR:
+       checks green   -> merge (merge commit), delete branch, dispatch release,
+                         label `meta-qcom-released`
+       checks failed  -> `meta-qcom/auto-merge` failure status, PR left for a human
        merged by hand -> released once
-qli-ci pkg-meta-drift.yml (nightly) ─> same dispatch reusable workflow with all-recipes
 ```
 
 Decisions:
 
-- The trigger is the merge, so a pkg build can never block meta-qcom. Failures
-  show as the `meta-qcom/auto-merge` status on the pkg PR and in the summary
-  comment on the meta-qcom PR.
-- Only upstream version changes (PV) are synced. Packaging-only revisions keep
-  the manual promote/release workflows.
+- No change on meta-qcom. A pkg build can never block meta-qcom; failures show as the
+  `meta-qcom/auto-merge` status on the pkg PR and in the branch's tracking issue.
+- Only upstream version changes are synced. If meta-qcom moves SRCREV without a PV
+  bump, the branch is reported as manual.
 - `upstream.conf` is deprecated. A prebuilt branch without `debian/watch` is
   reported as an error; it is not promoted.
-- Changed recipes without a pkg repo are listed as notes, not errors.
 
 ### Why prebuilt repos still get a changelog commit
 
 `debian/watch` is not read for "the latest" version: the build runs uscan with
 `--download-current-version`, so the tarball fetched is the one named by the
 `debian/changelog` version. The release workflows also require the top entry to be
-`UNRELEASED`. So the dispatch writes that entry (`<version> UNRELEASED`, or reuses an
-existing UNRELEASED entry and drops its `WIP` / `Unreleased changes` placeholders)
-and only then dispatches the release. The watch file itself must be in
+`UNRELEASED`. So the bot's PR writes that entry (`<version> UNRELEASED`, or reuses an
+existing UNRELEASED entry and drops its `WIP` / `Unreleased changes` placeholders),
+and the release is dispatched after that PR is merged. The watch file itself must be in
 `lib/watch-allowlist` (debian family) and the tarball must exist in Artifactory
 for the branch flavour, otherwise the branch reports an error.
 
@@ -52,14 +57,13 @@ for the branch flavour, otherwise the branch reports an error.
 
 | file | role |
 |---|---|
-| `pkg-map.yaml` | recipe ↔ pkg repo, and which pkg branches follow which meta-qcom branch |
-| `dispatch.py` | detect version changes, plan, dispatch, summary comment (push and drift) |
+| `pkg-map.yaml` | recipe ↔ pkg repo, which pkg branches follow which meta-qcom branch, backports |
+| `check.py` | per pkg repo and branch: compare with meta-qcom, open the update, merge/release (auto), notify maintainers |
+| `backport.py` | trixie backport of a version released on qli/debian/latest |
 | `plan.py` | per packaging branch: choose promote / release / nothing |
-| `pkgops.py` | pkg repo workflow dispatch and active-run lookup |
+| `pkgops.py` | pkg repo workflow dispatch and run lookup |
 | `reconcile.py` | pkg repo: merge green sync PRs and release |
-| `check.py` | pkg repo: check one branch against meta-qcom, open the update, notify maintainers |
 | `debver.py`, `recipes.py`, `gh.py`, `config.py` | helpers |
-| `../../patches/qli-ci-0001-*.patch` | `pkg-promote.yml` inputs (`upstream-repo`, `promotion-version`, `promotion-pr-branch`), concurrency, run names |
 
 Sync PR branches are `meta-qcom-sync/<version>/<debian branch>`, so the last two
 fields still route the build (`resolve_branch_family_suite.sh`). The scripts keep
@@ -70,45 +74,42 @@ run for the branch is queued or running.
 
 ## Setup
 
-1. Land the qli-ci patch, then this directory, the two qli-ci reusable workflows,
-   `pkg-meta-drift.yml` and `pkg-workflows/qli-ci/pkg-meta-sync.yml`. Let
-   workflows_sync copy the patched `pkg-promote.yml`/`pkg-release.yml` and
-   `pkg-meta-sync.yml` to the pkg repos before enabling dispatches (the dispatch
-   passes inputs the old `pkg-promote.yml` does not have).
+1. Land this directory, the reusable workflows (`pkg-meta-check-reusable-workflow.yml`,
+   `pkg-meta-sync-reusable-workflow.yml`), `pkg-meta-daily.yml`, and the patched
+   `pkg-workflows/qli-ci/pkg-promote.yml` / `pkg-release.yml`. Then let workflows_sync
+   copy `pkg-promote.yml`, `pkg-release.yml`, `pkg-meta-check.yml` and
+   `pkg-meta-sync.yml` to the pkg repos. The check passes inputs the old
+   `pkg-promote.yml` does not have.
 2. Tokens:
-   - meta-qcom and qli-ci secret `PKG_SYNC_TOKEN`, on the mapped pkg repos:
-     `actions: write` (workflow dispatch), `contents: write` with permission to push
-     to the packaging branches (prebuilt changelog commit; add a bypass if they are
-     protected), `pull-requests: write` (close superseded sync PRs), `variables: read`
-     (opt-in check).
-   - meta-qcom variables `DEB_PKG_BOT_CI_NAME`, `DEB_PKG_BOT_CI_EMAIL` (changelog
-     trailer).
-   - pkg repo secret `DEB_PKG_BOT_CI_TOKEN` (exists): also needs `actions: write`
-     and `pull-requests: write`. Merges must be done with this PAT, not
-     GITHUB_TOKEN, so the post-merge build fires.
-3. meta-qcom: add `pkg-sync.yml` to `master` and `wrynose`.
-4. Per pkg repo: repository variable `META_QCOM_SYNC=true`. Without it the dispatch
-   only reports (dry runs still show the plan) and the merge job does not run.
-   Branch protection on
-   the packaging branches must let the bot merge once checks pass.
-5. qli-ci: once the backlog is cleared, variable `META_QCOM_DRIFT_DISPATCH=true`.
+   - qli-ci secret `PKG_SYNC_TOKEN`, on the mapped pkg repos: `actions: write`
+     (workflow dispatch), `contents: write` (PR and backport branches),
+     `pull-requests: write`, `issues: write`, `statuses: write`, `variables: read`
+     (opt-in).
+   - pkg repo secret `DEB_PKG_BOT_CI_TOKEN` (exists): also needs `actions: write`,
+     `pull-requests: write`, `issues: write` and `statuses: write`. Merges must be done
+     with a PAT, not GITHUB_TOKEN, so the post-merge build fires.
+3. Per pkg repo: `META_QCOM_CHECK=true` (act; review mode), plus `META_QCOM_SYNC=true`
+   (auto merge and release). Optional `PKG_MAINTAINERS`. For auto mode, branch
+   protection on the packaging branches must let the bot merge once checks pass.
+4. qli-ci: variable `META_QCOM_DAILY=true` once the pilot is done.
 
 Rollout: enable `pkg-camx-dkms` (source) and `pkg-adreno` (prebuilt, debian/watch)
-first. Run meta-qcom `pkg-sync` or qli-ci `meta-qcom drift` manually with `dry-run`
-to see the plan, then with `dry-run` off and `repo` set.
+first. Run qli-ci `meta-qcom pkg check` manually with `repos` set and `dry-run` on to
+see the plan, then again with `dry-run` off.
 
 ## Limitations
 
 - Promotions of one repo run one after another (`pkg-promote.yml` concurrency
   group), because each moves the shared `upstream/latest` branch. GitHub keeps only
-  one pending run, so a third dispatch in a row is dropped; the nightly drift job
-  dispatches it again. A version older than `upstream/latest` (e.g. wrynose behind
-  master) is an error and needs a manual promotion.
+  one pending run, so a third dispatch in a row is dropped; the next daily check
+  dispatches it again. A version older than `upstream/latest` is an error and needs a
+  manual promotion.
 - Debian and Ubuntu releases still wait for approval in the release environments.
   The bot dispatches the release; it cannot approve it.
-- A failed prebuilt release is not retried until the drift job runs.
+- A version merged on meta-qcom is picked up by the next daily check (or a manual run),
+  not right at the meta-qcom merge.
 - The mapping in `pkg-map.yaml` must be confirmed per repo. Both Ubuntu and Debian follow
-  the wrynose recipe; the old master → qli/debian/latest mapping was removed.
+  the wrynose recipe.
 - Backports need `dpkg-dev` (dpkg-mergechangelogs) on the runner; the reusable
   workflow installs it.
 
@@ -154,7 +155,7 @@ changelog PR on trixie, but only once `latest` has released.
 
 | repo variables | mode |
 |---|---|
-| `META_QCOM_CHECK=true`, `META_QCOM_SYNC=true` | **auto** (final setup): meta-qcom merge dispatches the update on both branches, the bot PR is merged once every check passes, the release is dispatched; maintainers are notified only when a human is needed |
+| `META_QCOM_CHECK=true`, `META_QCOM_SYNC=true` | **auto** (final setup): the daily check opens the update on every followed branch, the bot PR is merged once every check passes, the release is dispatched; maintainers are notified only when a human is needed |
 | `META_QCOM_CHECK=true` only | **review**: maintainers review, merge and release |
 | neither | report only (job summary) |
 

@@ -1,7 +1,7 @@
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
 # SPDX-License-Identifier: BSD-3-Clause-Clear
 
-"""Decide what one packaging branch needs for a merged meta-qcom recipe version.
+"""Decide what one packaging branch needs for the meta-qcom recipe version.
 
 plan_branch() returns an item with one of these modes:
 

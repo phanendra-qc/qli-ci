@@ -1,7 +1,7 @@
 name: Qualcomm meta-qcom Sync Reusable Workflow
 description: |
-  Merges the promotion PRs that pkg-meta-dispatch-reusable-workflow.yml started for
-  a merged meta-qcom recipe version (head branch meta-qcom-sync/...) once their
+  Merges the promotion PRs that check.py (pkg-meta-check-reusable-workflow.yml) opened
+  for a meta-qcom recipe version (head branch meta-qcom-sync/...) once their
   checks pass, then dispatches the release workflow. Runs when a PR build of such
   a PR finishes and hourly as a safety net. See scripts/pkg_sync/README.md.
 

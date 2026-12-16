@@ -8,7 +8,7 @@
 #                          get a changelog bump (detected per branch at plan time)
 #   srcrev-var: SRCREV variable to track for multi-source recipes (default SRCREV)
 #   branches:   override of `meta-branches` for this repo
-#   disabled:   reason; repo is skipped by dispatch and drift
+#   disabled:   reason; repo is skipped by the check
 #
 # meta-branches: which pkg packaging branches follow which meta-qcom branch.
 # Branches that do not exist in a given repo are skipped.
