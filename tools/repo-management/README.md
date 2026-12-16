@@ -114,6 +114,9 @@ is reserved for tools/workflows that need to read actual secret values
 carry the `admin:org` scope; if it doesn't, granting fails and is
 reported, without blocking the rest of what this tool configures.
 
+Also enables the "Require actions to be pinned to a full-length commit
+SHA" Actions general setting (see SPECIFICATION.md).
+
 **Examples:**
 ```bash
 # Check what needs to be configured

@@ -23,6 +23,9 @@
       "DEBUSINE_PARENT_WORKSPACE"
     ]
   },
+  "actions_permissions": {
+    "sha_pinning_required": true
+  },
   "environments": {
     "Production": {
       "protection": {

@@ -72,6 +72,22 @@ secrets, or environments:
 If `DEBUSINE_WORKFLOWS_DISABLED` is unset or has any value other than `true`,
 Debusine workflows are enabled.
 
+### Actions General Settings
+
+The following repository-level Actions general setting must be enabled:
+
+| Setting                                                   | Required value |
+|------------------------------------------------------------|-----------------|
+| Require actions to be pinned to a full-length commit SHA   | Enabled         |
+
+This corresponds to the "Require actions to be pinned to a full-length
+commit SHA" checkbox under Settings → Actions → General, and to the
+`sha_pinning_required` field of the repository Actions permissions API
+(`GET`/`PUT /repos/{owner}/{repo}/actions/permissions`). Checking and
+setting it requires the same repository admin-level access this tool
+already needs to configure environments and variables; it does not
+require the `admin:org` scope needed for organization secret visibility.
+
 ### GitHub Actions Secrets
 
 The following repository-level Actions secrets must be set:
